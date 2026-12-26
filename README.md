@@ -3,6 +3,50 @@
 Order dispatch and live tracking backend. Node.js (Fastify), PostgreSQL, Redis, BullMQ.
 API docs (OpenAPI) are served at `/docs`.
 
+Live: https://tomato-live-eoz4.onrender.com ([API docs](https://tomato-live-eoz4.onrender.com/docs)).
+Design notes: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Test logins
+
+`POST /api/auth/login` with the email and password, then send `Authorization: Bearer <token>`.
+
+| Role | Email | Password |
+|---|---|---|
+| Customer | `customer@demo.tomato.test` | `DemoPass123!` |
+| Restaurant | `restaurant@demo.tomato.test` | `DemoPass123!` |
+| Rider | `rider@demo.tomato.test` | `DemoPass123!` |
+
+Create them on a new deployment with `node scripts/seed-demo.js` (set `BASE_URL`).
+The admin account comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD` and is not published here.
+
+## Feature status
+
+| Item | Status |
+|---|---|
+| M1 auth and roles, validation, error format | Done |
+| M2 state machine, idempotent creation | Done, integration tested |
+| M3 rider locations, offline after 60 s | Done, offline checked manually |
+| M4 dispatch, 30 s offers, race safety | Done, integration and load tested |
+| M5 SSE tracking with ETA | Done; ETA is a distance-based estimate |
+| M6 signed, idempotent payment webhook | Done, integration tested |
+| M7 AI support and delay reasons | Template path tested; model path (needs `ANTHROPIC_API_KEY`) not tested |
+| G1 race tests, G2 simulator | Done |
+| Bonus: batching, surge, rate limiting | Done, each checked once locally |
+| Frontend | Not built (optional) |
+| Docker image and Compose | Compose file not tested |
+
+Load run on the live deployment (26 Dec 2026): 300 orders, 100 riders, 300 delivered,
+0 violations seen by the simulator, 131 s.
+
+## AI usage log
+
+| Date | Tool | Used for |
+|---|---|---|
+| 26 Dec 2026 | Claude (Anthropic) | Generated the design, source code, tests, simulator, deployment files and documentation from the problem statement; ran tests and a load simulation in its sandbox |
+| 26 Dec 2026 | Claude (Anthropic) | Guidance on Render deployment and verification |
+
+My part: created the repository, deployed to Render and ran the simulator against the live app.
+
 ## Run
 
 ```bash
@@ -19,17 +63,6 @@ npm run simulate    # 100 moving riders, 200 orders; BASE_URL, ORDERS, RIDERS, D
 
 Deploy: push to GitHub, then Render → New → Blueprint (`render.yaml`). Free instances sleep
 when idle and have limits, so use a paid instance if the evaluation must not hit a cold start.
-
-## Architecture
-
-```
-HTTP API ──► Postgres (orders, offers, events: the source of truth)
-   │    └──► BullMQ queue ──► dispatch worker (offers, expiry, sweeper)
-   ├─ rider pings ──► Redis GEO + last-seen ZSET ──► pub/sub ──► SSE gateway
-   └─ payment webhook, support agent
-```
-
-One deployable. `ROLE=api|worker|all` splits it when needed.
 
 ## API
 
